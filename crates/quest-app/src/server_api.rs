@@ -23,6 +23,7 @@ async fn request(
     } else {
         None
     };
+    crate::tls::install_crypto_provider();
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .connect_timeout(Duration::from_secs(10))

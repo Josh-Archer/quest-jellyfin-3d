@@ -14,7 +14,9 @@ repository = "https://github.com/Josh-Archer/quest-jellyfin-3d"
 
 [workspace.dependencies]
 parking_lot = "0.12"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots-no-provider"] }
+# aws-lc-rs: X25519MLKEM768 post-quantum hybrid key exchange first, X25519 fallback.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
@@ -25,4 +27,4 @@ wiremock = "0.6"
 # Published from https://github.com/Josh-Archer/questkit.
 xr-core = "0.1.7"
 xr-video = "0.1.2"
-jellyfin-client = "0.1.2"
+jellyfin-client = "0.2"

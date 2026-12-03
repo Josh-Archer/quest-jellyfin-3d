@@ -297,12 +297,12 @@ impl ScreenControls {
             self.grab.release();
             active = None;
         }
-        for index in 0..4 {
+        for (index, hold) in self.alignment_hold.iter_mut().enumerate() {
             if !inputs
                 .iter()
                 .any(|input| source_index(input.source) == index)
             {
-                self.alignment_hold[index] = None;
+                *hold = None;
             }
         }
         for input in inputs {
