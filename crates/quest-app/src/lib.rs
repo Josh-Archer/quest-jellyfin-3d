@@ -7,6 +7,7 @@ pub mod controls;
 pub mod playback_profile;
 mod server_api;
 pub mod surface_size;
+mod tls;
 
 #[cfg(target_os = "android")]
 mod android;

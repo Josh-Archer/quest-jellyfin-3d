@@ -45,6 +45,7 @@ fn item_json(item: &jellyfin_client::BaseItem) -> Value {
 }
 
 pub async fn run(v: Value) -> Result<Value, String> {
+    crate::tls::install_crypto_provider();
     let action = required(&v, "action")?;
     let store = Arc::new(AppSessionStore(required(&v, "store")?.into()));
     let identity = ClientIdentity::new(
