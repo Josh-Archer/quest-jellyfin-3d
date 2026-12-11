@@ -294,7 +294,7 @@ fn run_xr(
             .map_err(|_| "Cannot read cinema environment")?
             .z()
             .map_err(|_| "Invalid environment")?;
-    let mut loft_anchor = None;
+    let mut loft_room = None;
     let mut surface_started = false;
     let mut transform = ScreenTransform {
         position: Vec3::new(0.0, 0.0, -screen_distance),
@@ -370,20 +370,26 @@ fn run_xr(
                 subtitle_swapchain = xr
                     .create_ui_swapchain(1024, 256)
                     .map_err(|e| e.to_string())?;
-                let pixels = env
-                    .call_method(activity, "environmentPixels", "()[B", &[])
-                    .map_err(|_| "Cannot draw room materials")?
-                    .l()
-                    .map_err(|_| "Invalid room materials")?;
-                let bytes = JByteArray::from(pixels);
-                let mut rgba = env
-                    .convert_byte_array(&bytes)
-                    .map_err(|_| "Invalid room pixels")?;
-                env.delete_local_ref(bytes)
-                    .map_err(|_| "Cannot release room pixels")?;
-                if rgba.len() != 512 * 256 * 4 {
-                    return Err("Invalid room atlas dimensions".into());
-                }
+                let mut rgba = if loft {
+                    let pixels = env
+                        .call_method(activity, "environmentPixels", "()[B", &[])
+                        .map_err(|_| "Cannot draw room materials")?
+                        .l()
+                        .map_err(|_| "Invalid room materials")?;
+                    let bytes = JByteArray::from(pixels);
+                    let rgba = env
+                        .convert_byte_array(&bytes)
+                        .map_err(|_| "Invalid room pixels")?;
+                    env.delete_local_ref(bytes)
+                        .map_err(|_| "Cannot release room pixels")?;
+                    if rgba.len() != 512 * 256 * 4 {
+                        return Err("Invalid room atlas dimensions".into());
+                    }
+                    rgba
+                } else {
+                    // Cinema and passthrough only need the handles and waiting patch.
+                    vec![0; 512 * 256 * 4]
+                };
                 crate::cinema_atlas::add_handles(&mut rgba);
                 crate::cinema_atlas::upload(
                     xr.hud_swapchain().ok_or("No room swapchain")?,
@@ -448,13 +454,15 @@ fn run_xr(
             xr.poll_interaction(frame.predicted_display_time)
                 .map_err(|e| e.to_string())?;
             let head = xr.head_pose_at(frame.predicted_display_time);
-            if loft && loft_anchor.is_none() {
+            if loft && loft_room.is_none() {
                 if let Some(head) = head {
                     let forward = head.orientation.rotate_vec(-Vec3::UNIT_Z);
                     let yaw = (-forward.x).atan2(-forward.z);
-                    loft_anchor = Some(ScreenPose::new(
-                        Vec3::new(head.position.x, 0.0, head.position.z),
-                        Quat::from_axis_angle(Vec3::UNIT_Y, yaw),
+                    loft_room = Some(quest_jellyfin_player::environment::loft_surfaces(
+                        ScreenPose::new(
+                            Vec3::new(head.position.x, 0.0, head.position.z),
+                            Quat::from_axis_angle(Vec3::UNIT_Y, yaw),
+                        ),
                     ));
                 }
             }
@@ -904,11 +912,9 @@ fn run_xr(
                 )
             });
             let mut overlays = Vec::new();
-            let room = loft_anchor
-                .map(quest_jellyfin_player::environment::loft_surfaces)
-                .unwrap_or_default();
-            let room_layers: Vec<_> = room
+            let room_layers: Vec<_> = loft_room
                 .iter()
+                .flatten()
                 .map(|surface| {
                     crate::cinema_atlas::quad(space, hud, surface.rect, surface.pose, surface.size)
                 })

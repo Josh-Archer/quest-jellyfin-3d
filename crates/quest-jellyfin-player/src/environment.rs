@@ -8,11 +8,13 @@ pub struct LoftSurface {
 }
 /// Six environment surfaces leave room within the 16-layer baseline for stereo video,
 /// transport, five manipulation handles and two cursors.
-pub fn loft_surfaces(anchor: ScreenPose) -> Vec<LoftSurface> {
+pub fn loft_surfaces(anchor: ScreenPose) -> [LoftSurface; 6] {
     use std::f32::consts::{FRAC_PI_2, PI};
-    let floor = (128, 204, 128, 52);
-    let wall = (256, 192, 128, 64);
-    let upholstery = (384, 192, 128, 64);
+    // LoftArtwork paints a one-texel gutter around each of these rectangles.
+    let floor = (1, 1, 214, 186);
+    let window = (218, 1, 274, 104);
+    let wall = (218, 108, 291, 81);
+    let upholstery = (258, 193, 252, 62);
     [
         (
             Vec3::new(0.0, 0.0, 0.0),
@@ -20,7 +22,12 @@ pub fn loft_surfaces(anchor: ScreenPose) -> Vec<LoftSurface> {
             (14.0, 12.0),
             floor,
         ),
-        (Vec3::new(0.0, 2.5, -6.0), Quat::IDENTITY, (14.0, 5.0), wall),
+        (
+            Vec3::new(0.0, 2.5, -6.0),
+            Quat::IDENTITY,
+            (14.0, 5.0),
+            window,
+        ),
         (
             Vec3::new(-7.0, 2.5, 0.0),
             Quat::from_axis_angle(Vec3::UNIT_Y, FRAC_PI_2),
@@ -46,7 +53,6 @@ pub fn loft_surfaces(anchor: ScreenPose) -> Vec<LoftSurface> {
             upholstery,
         ),
     ]
-    .into_iter()
     .map(|(position, orientation, size, rect)| LoftSurface {
         pose: ScreenPose::new(
             anchor.position + anchor.orientation.rotate_vec(position),
@@ -55,7 +61,6 @@ pub fn loft_surfaces(anchor: ScreenPose) -> Vec<LoftSurface> {
         size,
         rect,
     })
-    .collect()
 }
 #[cfg(test)]
 mod tests {
@@ -72,7 +77,15 @@ mod tests {
         for surface in surfaces {
             assert!(surface.size.0 > 0.0 && surface.size.1 > 0.0);
             let (x, y, w, h) = surface.rect;
-            assert!(x >= 128 && y >= 192 && x + w <= 512 && y + h <= 256);
+            assert!(x > 0 && y > 0 && x + w < 512 && y + h < 256);
+            for (a, b, width, height) in [
+                (496, 0, 16, 16),
+                (0, 192, 48, 48),
+                (64, 192, 64, 64),
+                (128, 192, 128, 12),
+            ] {
+                assert!(x + w < a || x > a + width || y + h < b || y > b + height);
+            }
         }
     }
 }
