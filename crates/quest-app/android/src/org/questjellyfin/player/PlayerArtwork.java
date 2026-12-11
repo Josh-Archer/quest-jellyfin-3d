@@ -124,17 +124,28 @@ final class PlayerArtwork {
         return rgba(bitmap, 1f);
     }
     static byte[] environmentPixels() {
-        Bitmap bitmap=Bitmap.createBitmap(512,256,Bitmap.Config.ARGB_8888);
-        drawLoft(new Canvas(bitmap),new Paint(Paint.ANTI_ALIAS_FLAG)); return rgba(bitmap,1);
+        return LoftArtwork.pixels();
     }
-    private static byte[] rgba(Bitmap bitmap,float opacity) {
-        int[] pixels=new int[bitmap.getWidth()*bitmap.getHeight()]; bitmap.getPixels(pixels,0,bitmap.getWidth(),0,0,bitmap.getWidth(),bitmap.getHeight()); bitmap.recycle();
-        byte[] rgba=new byte[pixels.length*4]; float alpha=Float.isFinite(opacity) ? Math.max(0,Math.min(1,opacity)) : 1;
-        for(int i=0;i<pixels.length;i++) {
-            int pixel=pixels[i],a=Math.round((pixel>>>24)*alpha);
-            rgba[4*i]=(byte)(((pixel>>16&255)*a+127)/255); rgba[4*i+1]=(byte)(((pixel>>8&255)*a+127)/255);
-            rgba[4*i+2]=(byte)(((pixel&255)*a+127)/255); rgba[4*i+3]=(byte)a;
+
+    private static byte[] rgba(Bitmap bitmap, float opacity) {
+        // Reuse a short strip within this conversion instead of keeping a full
+        // second 1536 x 784 ARGB image alive alongside the bitmap and RGBA output.
+        int width = bitmap.getWidth(), height = bitmap.getHeight();
+        int[] strip = new int[width * 16];
+        byte[] rgba = new byte[width * height * 4];
+        float alpha = Float.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1;
+        for (int y = 0; y < height; y += 16) {
+            int rows = Math.min(16, height-y);
+            bitmap.getPixels(strip, 0, width, 0, y, width, rows);
+            for (int i = 0, at = y * width * 4; i < width * rows; i++, at += 4) {
+                int pixel = strip[i], a = Math.round((pixel >>> 24) * alpha);
+                rgba[at] = (byte)(((pixel >> 16 & 255) * a + 127) / 255);
+                rgba[at+1] = (byte)(((pixel >> 8 & 255) * a + 127) / 255);
+                rgba[at+2] = (byte)(((pixel & 255) * a + 127) / 255);
+                rgba[at+3] = (byte)a;
+            }
         }
+        bitmap.recycle();
         return rgba;
     }
     private static void text(Canvas c,Paint p,String value,float x,float y,float size,int color,boolean strong,float width) {
@@ -163,24 +174,5 @@ final class PlayerArtwork {
         c.drawArc(x-17,y-17,x+17,y+17,forward ? 210 : -30,290,false,p);p.setStyle(Paint.Style.FILL);
         float sign=forward ? 1 : -1;Path arrow=new Path();arrow.moveTo(x+sign*18,y-17);arrow.lineTo(x+sign*18,y-6);arrow.lineTo(x+sign*8,y-11);arrow.close();c.drawPath(arrow,p);
         centered(c,p,"10",x,y+6,16,HorizonStyle.TEXT,32);
-    }
-    private static void drawLoft(Canvas canvas, Paint p) {
-        // Reserved loft materials, sampled only by the environment compositor surfaces.
-        p.setColor(android.graphics.Color.rgb(53, 39, 28)); canvas.drawRect(128, 204, 256, 256, p);
-        for (int y = 204; y < 256; y += 4) {
-            p.setColor(android.graphics.Color.rgb(78 + y % 17, 57 + y % 9, 38)); canvas.drawRect(129, y, 255, y + 3, p);
-            p.setColor(android.graphics.Color.rgb(35, 28, 24)); canvas.drawLine(145 + y % 69, y, 145 + y % 69, y + 3, p);
-        }
-        p.setColor(android.graphics.Color.rgb(75, 68, 63)); canvas.drawRect(256, 192, 384, 256, p);
-        p.setStrokeWidth(1); p.setColor(android.graphics.Color.rgb(57, 52, 48));
-        for (int y = 192; y <= 256; y += 4) { canvas.drawLine(256, y, 384, y, p); for (int x = 256 + (y % 8 == 0 ? 0 : 8); x < 384; x += 16) canvas.drawLine(x, y, x, y+4, p); }
-        p.setColor(android.graphics.Color.rgb(19, 29, 44)); canvas.drawRect(279, 201, 361, 243, p);
-        p.setShader(new android.graphics.LinearGradient(0, 202, 0, 241, android.graphics.Color.rgb(51, 66, 93), android.graphics.Color.rgb(14, 19, 30), android.graphics.Shader.TileMode.CLAMP));
-        canvas.drawRect(281, 203, 359, 241, p); p.setShader(null);
-        p.setColor(android.graphics.Color.rgb(20, 22, 28)); for (int x = 282; x < 359; x += 6) canvas.drawRect(x, 229 - x % 17, x + 5, 241, p);
-        p.setColor(android.graphics.Color.rgb(153, 131, 85)); for (int x=285; x<358; x+=7) canvas.drawRect(x,234,x+1,236,p);
-        p.setColor(android.graphics.Color.rgb(27, 29, 32)); p.setStrokeWidth(2); canvas.drawLine(320, 202, 320, 243, p); canvas.drawLine(280, 221, 360, 221, p);
-        p.setColor(android.graphics.Color.rgb(34, 37, 42)); canvas.drawRect(384,192,512,256,p);
-        p.setColor(android.graphics.Color.rgb(47, 51, 57)); for (int x=387;x<512;x+=32) canvas.drawRoundRect(x,195,x+26,253,3,3,p);
     }
 }
