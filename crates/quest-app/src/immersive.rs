@@ -295,6 +295,8 @@ fn run_xr(
             .z()
             .map_err(|_| "Invalid environment")?;
     let mut loft_room = None;
+    let mut loft_head = None;
+    let mut loft_texture = None;
     let mut surface_started = false;
     let mut transform = ScreenTransform {
         position: Vec3::new(0.0, 0.0, -screen_distance),
@@ -370,7 +372,9 @@ fn run_xr(
                 subtitle_swapchain = xr
                     .create_ui_swapchain(1024, 256)
                     .map_err(|e| e.to_string())?;
-                let mut rgba = if loft {
+                if loft {
+                    let (w, h) = quest_jellyfin_player::environment::LOFT_SIZE;
+                    loft_texture = xr.create_ui_swapchain(w, h).map_err(|e| e.to_string())?;
                     let pixels = env
                         .call_method(activity, "environmentPixels", "()[B", &[])
                         .map_err(|_| "Cannot draw room materials")?
@@ -382,14 +386,16 @@ fn run_xr(
                         .map_err(|_| "Invalid room pixels")?;
                     env.delete_local_ref(bytes)
                         .map_err(|_| "Cannot release room pixels")?;
-                    if rgba.len() != 512 * 256 * 4 {
-                        return Err("Invalid room atlas dimensions".into());
-                    }
-                    rgba
-                } else {
-                    // Cinema and passthrough only need the handles and waiting patch.
-                    vec![0; 512 * 256 * 4]
-                };
+                    crate::cinema_atlas::upload_sized(
+                        loft_texture.as_ref().ok_or("No loft texture")?,
+                        &vulkan,
+                        &rgba,
+                        w,
+                        h,
+                    )?;
+                }
+                // The small HUD contains only the manipulation handles and waiting patch.
+                let mut rgba = vec![0; 512 * 256 * 4];
                 crate::cinema_atlas::add_handles(&mut rgba);
                 crate::cinema_atlas::upload(
                     xr.hud_swapchain().ok_or("No room swapchain")?,
@@ -454,6 +460,9 @@ fn run_xr(
             xr.poll_interaction(frame.predicted_display_time)
                 .map_err(|e| e.to_string())?;
             let head = xr.head_pose_at(frame.predicted_display_time);
+            if loft {
+                loft_head = head.or(loft_head);
+            }
             if loft && loft_room.is_none() {
                 if let Some(head) = head {
                     let forward = head.orientation.rotate_vec(-Vec3::UNIT_Z);
@@ -912,13 +921,6 @@ fn run_xr(
                 )
             });
             let mut overlays = Vec::new();
-            let room_layers: Vec<_> = loft_room
-                .iter()
-                .flatten()
-                .map(|surface| {
-                    crate::cinema_atlas::quad(space, hud, surface.rect, surface.pose, surface.size)
-                })
-                .collect();
             let panel = panel_transform(&transform, controls.tools_open);
             let mut control_cylinders = Vec::new();
             let mut subtitle_cylinders = Vec::new();
@@ -1048,11 +1050,12 @@ fn run_xr(
                 .flatten()
                 .filter(|_| xr.is_passthrough_enabled())
                 .map(xr_core::build_passthrough_layer::<openxr::Vulkan>);
-            let mut refs: Vec<&openxr::CompositionLayerBase<'_, openxr::Vulkan>> = Vec::new();
+            let room_layers: Vec<_>;
+            let mut refs: Vec<&openxr::CompositionLayerBase<'_, openxr::Vulkan>> =
+                Vec::with_capacity(16);
             if let Some(ref layer) = pt_layer {
                 refs.push(&**layer);
             }
-            refs.extend(room_layers.iter().map(|layer| &**layer));
             refs.extend(quad_layers.iter().map(|layer| &**layer));
             refs.extend(cylinder_layers.iter().map(|layer| &**layer));
             refs.extend(equirect_layers.iter().map(|layer| &**layer));
@@ -1062,6 +1065,23 @@ fn run_xr(
             refs.extend(subtitle_cylinders.iter().map(|layer| &**layer));
             refs.extend(control_cylinders.iter().map(|layer| &**layer));
             refs.extend(overlays.iter().map(|layer| &**layer));
+            if let (Some(surfaces), Some(texture), Some(eye)) =
+                (&loft_room, &loft_texture, loft_head)
+            {
+                room_layers =
+                    quest_jellyfin_player::environment::visible_loft(surfaces, eye, refs.len())
+                        .map(|surface| {
+                            crate::cinema_atlas::quad(
+                                space,
+                                texture,
+                                surface.rect,
+                                surface.pose,
+                                surface.size,
+                            )
+                        })
+                        .collect();
+                refs.splice(0..0, room_layers.iter().map(|layer| &**layer));
+            }
             xr.end_frame(frame.predicted_display_time, &refs)
                 .map_err(|e| e.to_string())?;
             let presentation = (
