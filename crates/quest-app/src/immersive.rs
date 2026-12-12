@@ -295,6 +295,7 @@ fn run_xr(
             .z()
             .map_err(|_| "Invalid environment")?;
     let mut loft_room = None;
+    let mut loft_head = None;
     let mut loft_texture = None;
     let mut surface_started = false;
     let mut transform = ScreenTransform {
@@ -459,6 +460,9 @@ fn run_xr(
             xr.poll_interaction(frame.predicted_display_time)
                 .map_err(|e| e.to_string())?;
             let head = xr.head_pose_at(frame.predicted_display_time);
+            if loft {
+                loft_head = head.or(loft_head);
+            }
             if loft && loft_room.is_none() {
                 if let Some(head) = head {
                     let forward = head.orientation.rotate_vec(-Vec3::UNIT_Z);
@@ -917,22 +921,6 @@ fn run_xr(
                 )
             });
             let mut overlays = Vec::new();
-            let room_layers: Vec<_> = loft_room
-                .iter()
-                .zip(loft_texture.as_ref())
-                .flat_map(|(surfaces, texture)| {
-                    surfaces.iter().map(move |surface| (surface, texture))
-                })
-                .map(|(surface, texture)| {
-                    crate::cinema_atlas::quad(
-                        space,
-                        texture,
-                        surface.rect,
-                        surface.pose,
-                        surface.size,
-                    )
-                })
-                .collect();
             let panel = panel_transform(&transform, controls.tools_open);
             let mut control_cylinders = Vec::new();
             let mut subtitle_cylinders = Vec::new();
@@ -1062,11 +1050,12 @@ fn run_xr(
                 .flatten()
                 .filter(|_| xr.is_passthrough_enabled())
                 .map(xr_core::build_passthrough_layer::<openxr::Vulkan>);
-            let mut refs: Vec<&openxr::CompositionLayerBase<'_, openxr::Vulkan>> = Vec::new();
+            let room_layers: Vec<_>;
+            let mut refs: Vec<&openxr::CompositionLayerBase<'_, openxr::Vulkan>> =
+                Vec::with_capacity(16);
             if let Some(ref layer) = pt_layer {
                 refs.push(&**layer);
             }
-            refs.extend(room_layers.iter().map(|layer| &**layer));
             refs.extend(quad_layers.iter().map(|layer| &**layer));
             refs.extend(cylinder_layers.iter().map(|layer| &**layer));
             refs.extend(equirect_layers.iter().map(|layer| &**layer));
@@ -1076,6 +1065,23 @@ fn run_xr(
             refs.extend(subtitle_cylinders.iter().map(|layer| &**layer));
             refs.extend(control_cylinders.iter().map(|layer| &**layer));
             refs.extend(overlays.iter().map(|layer| &**layer));
+            if let (Some(surfaces), Some(texture), Some(eye)) =
+                (&loft_room, &loft_texture, loft_head)
+            {
+                room_layers =
+                    quest_jellyfin_player::environment::visible_loft(surfaces, eye, refs.len())
+                        .map(|surface| {
+                            crate::cinema_atlas::quad(
+                                space,
+                                texture,
+                                surface.rect,
+                                surface.pose,
+                                surface.size,
+                            )
+                        })
+                        .collect();
+                refs.splice(0..0, room_layers.iter().map(|layer| &**layer));
+            }
             xr.end_frame(frame.predicted_display_time, &refs)
                 .map_err(|e| e.to_string())?;
             let presentation = (

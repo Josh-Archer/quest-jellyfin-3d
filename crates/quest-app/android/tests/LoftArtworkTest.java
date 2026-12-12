@@ -9,7 +9,7 @@ public class LoftArtworkTest {
         BufferedImage image = ImageIO.read(new File(args[0]));
         if (image.getWidth() != 2304 || image.getHeight() != 1024 || image.getColorModel().hasAlpha())
             throw new AssertionError("Expected opaque unscaled room atlas");
-        for (int[] rect : new int[][] {{1412,4,888,760}, {4,4,1400,504}, {4,516,1400,504}, {1412,772,888,248}}) {
+        for (int[] rect : new int[][] {{1412,4,888,760}, {4,4,1400,504}, {4,516,968,392}, {980,516,424,504}, {4,916,968,104}, {1412,772,888,248}}) {
             int left = rect[0], top = rect[1], w = rect[2], h = rect[3];
             int min = 255, max = 0;
             long error = 0;
