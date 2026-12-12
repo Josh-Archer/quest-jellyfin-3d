@@ -117,16 +117,26 @@ public class DeviceSmoke extends Instrumentation {
         } catch (Exception e) { throw new RuntimeException(e); } });
         return state[0];
     }
-    private void saveControls(Activity vr, String name) throws Exception {
+    private void saveControls(Activity vr, String environment) throws Exception {
+        String name = "controls-" + environment;
+        boolean loft = environment.equals("loft");
+        check((Boolean) vr.getClass().getMethod("isLoft").invoke(vr) == loft,
+                "Incorrect loft selection: " + environment);
         java.lang.reflect.Method art=vr.getClass().getMethod("controlsPixels",int.class,boolean.class,float.class);
         byte[] normal=(byte[])art.invoke(vr,-1,false,1f), hidden=(byte[])art.invoke(vr,-1,false,0f);
         check(normal.length==1536*784*4 && hidden.length==normal.length,"Invalid controls atlas");
         for(int i=0;i<1536*784;i++) check(hidden[4*i+3]==0,"Hidden controls remained opaque");
-        java.lang.reflect.Method env=vr.getClass().getMethod("environmentPixels");
-        byte[] room=(byte[])env.invoke(vr); check(room.length==512*256*4,"Invalid separate room atlas");
-        byte[] roomAgain=(byte[])env.invoke(vr);check(java.util.Arrays.equals(room,roomAgain),"Controls changed room materials");
+        // Only the loft needs this 9 MiB image. Check its bytes across a controls redraw.
+        java.lang.reflect.Method env = vr.getClass().getMethod("environmentPixels");
+        byte[] room = loft ? (byte[]) env.invoke(vr) : null;
+        if (loft) {
+            check(room.length == 2304 * 1024 * 4, "Invalid loft atlas size: " + room.length);
+            for (int i = 3; i < room.length; i += 4)
+                check((room[i] & 255) == 255, "Loft atlas has transparent pixels");
+        }
         saveAtlas(normal,name);
         saveAtlas((byte[])art.invoke(vr,5,true,1f),name+"-screen-tools");
+        if (loft) check(java.util.Arrays.equals(room, (byte[]) env.invoke(vr)), "Controls changed room materials");
     }
     private void saveAtlas(byte[] rgba,String name) throws Exception {
         int[] pixels=new int[1536*784];
@@ -299,7 +309,7 @@ public class DeviceSmoke extends Instrumentation {
                 } catch (Exception e) { throw new RuntimeException(e); } });
                 check(position[0] >= 13000 && position[0] <= 18000, "Timeline seek failed: " + position[0]);
                 command.invoke(vr, 3); SystemClock.sleep(200); // Empty audio list is a visible, recoverable state.
-                saveControls(vr, "controls-" + environment);
+                saveControls(vr, environment);
                 command.invoke(vr, 4); await("Playback closed."); removeMonitor(vrMonitor);
             }
             result.putString("stream", xrOnly ? "OK: XR-only cinema/passthrough/loft/VR180/VR360, saved stereo alignment, stale callback rejection, mono bypass, buffering frame progress, transport and focus-loss pause\n" : "OK: service logo/artwork, playback chrome idle-hide/reveal/pause and stable surface, persisted server-side 3D filter, credential failure/retry and remembered user switching, home, movies, details, favorites, loading-to-panel-playback, settings persistence, series episodes, request errors and retry, separate VR task, cinema/passthrough/loft control and video layers, stereo cylinder, per-eye VR180/VR360 equirect layers, play/pause/seek/audio/exit, stale callback rejection and focus-loss pause\n"); finish(-1, result);
