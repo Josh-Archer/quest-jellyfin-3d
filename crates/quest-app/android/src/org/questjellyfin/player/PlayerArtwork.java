@@ -123,8 +123,23 @@ final class PlayerArtwork {
         }
         return rgba(bitmap, 1f);
     }
-    static byte[] environmentPixels() {
-        return LoftArtwork.pixels();
+    static byte[] environmentPixels(android.content.Context context) {
+        // Decode only when entering the furnished loft. nodpi preserves exact atlas coordinates.
+        android.content.res.Resources res = context.getResources();
+        int id = res.getIdentifier("loft", "drawable", context.getPackageName());
+        Bitmap bitmap = android.graphics.BitmapFactory.decodeResource(res, id);
+        if (bitmap == null) throw new IllegalStateException("Cannot decode loft");
+        try {
+            if (bitmap.getWidth() != 2304 || bitmap.getHeight() != 1024
+                    || bitmap.getConfig() != Bitmap.Config.ARGB_8888 || bitmap.getRowBytes() != 2304 * 4)
+                throw new IllegalStateException("Unexpected loft bitmap format");
+            // ARGB_8888 stores RGBA bytes on Android. The JPEG is fully opaque.
+            byte[] pixels = new byte[bitmap.getByteCount()];
+            bitmap.copyPixelsToBuffer(java.nio.ByteBuffer.wrap(pixels));
+            return pixels;
+        } finally {
+            bitmap.recycle();
+        }
     }
 
     private static byte[] rgba(Bitmap bitmap, float opacity) {

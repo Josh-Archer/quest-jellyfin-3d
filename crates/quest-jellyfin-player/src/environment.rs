@@ -1,6 +1,9 @@
 //! A furnished loft assembled from compositor surfaces, without resampling the movie.
 use xr_core::spatial::{Quat, ScreenPose, Vec3};
 
+/// Pixel size of drawable-nodpi/loft.jpg, uploaded once per loft session.
+pub const LOFT_SIZE: (u32, u32) = (2304, 1024);
+
 pub struct LoftSurface {
     pub pose: ScreenPose,
     pub size: (f32, f32),
@@ -10,11 +13,11 @@ pub struct LoftSurface {
 /// transport, five manipulation handles and two cursors.
 pub fn loft_surfaces(anchor: ScreenPose) -> [LoftSurface; 6] {
     use std::f32::consts::{FRAC_PI_2, PI};
-    // LoftArtwork paints a one-texel gutter around each of these rectangles.
-    let floor = (1, 1, 214, 186);
-    let window = (218, 1, 274, 104);
-    let wall = (218, 108, 291, 81);
-    let upholstery = (258, 193, 252, 62);
+    // Four replicated edge pixels per tile keep filtering inside the material.
+    let floor = (1412, 4, 888, 760);
+    let window = (4, 4, 1400, 504);
+    let wall = (4, 516, 1400, 504);
+    let upholstery = (1412, 772, 888, 248);
     [
         (
             Vec3::new(0.0, 0.0, 0.0),
@@ -74,18 +77,27 @@ mod tests {
         assert!(
             (surfaces[0].pose.orientation.rotate_vec(Vec3::UNIT_Z) - Vec3::UNIT_Y).length() < 1e-5
         );
-        for surface in surfaces {
+        for surface in &surfaces {
             assert!(surface.size.0 > 0.0 && surface.size.1 > 0.0);
             let (x, y, w, h) = surface.rect;
-            assert!(x > 0 && y > 0 && x + w < 512 && y + h < 256);
-            for (a, b, width, height) in [
-                (496, 0, 16, 16),
-                (0, 192, 48, 48),
-                (64, 192, 64, 64),
-                (128, 192, 128, 12),
-            ] {
-                assert!(x + w < a || x > a + width || y + h < b || y > b + height);
+            assert!(x >= 4 && y >= 4 && w > 0 && h > 0);
+            assert!(x + w + 4 <= LOFT_SIZE.0 as i32 && y + h + 4 <= LOFT_SIZE.1 as i32);
+            for other in &surfaces {
+                let (a, b, width, height) = other.rect;
+                if surface.rect != other.rect {
+                    assert!(
+                        x + w + 8 <= a
+                            || x >= a + width + 8
+                            || y + h + 8 <= b
+                            || y >= b + height + 8
+                    );
+                }
             }
         }
+        let unique = surfaces
+            .map(|s| s.rect)
+            .into_iter()
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(unique.len(), 4);
     }
 }

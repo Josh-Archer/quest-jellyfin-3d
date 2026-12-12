@@ -132,7 +132,7 @@ public class VrActivity extends Activity {
             "Pause".equals(playLabel), isSpherical(), buffering || statusLabel.startsWith("Preparing"), progressFraction,
             hovered,pressed,tools,opacity,comfortMono || data.optString("format","Mono").equals("Mono"),swapped,alignmentDegrees,hasStereoAlignment());
     }
-    public byte[] environmentPixels() { return PlayerArtwork.environmentPixels(); }
+    public byte[] environmentPixels() { return PlayerArtwork.environmentPixels(this); }
     /** Empty when Off or between cues so the native layer can omit the overlay. */
     public String currentSubtitleCue() { return subtitleCue == null ? "" : subtitleCue; }
     public byte[] subtitlePixels() { return PlayerArtwork.subtitlePixels(subtitleCue); }

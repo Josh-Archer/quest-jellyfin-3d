@@ -20,5 +20,5 @@ javac -d "$OUT" "$HERE/../src/org/questjellyfin/player/VideoPresentation.java" "
 java -cp "$OUT" org.questjellyfin.player.VideoPresentationTest
 javac --add-modules jdk.httpserver -d "$OUT" "$HERE/../src/org/questjellyfin/player/HttpRangeReader.java" "$HERE/HttpRangeReaderTest.java"
 java --add-modules jdk.httpserver -cp "$OUT" org.questjellyfin.player.HttpRangeReaderTest
-javac -d "$OUT" "$HERE/../src/org/questjellyfin/player/LoftArtwork.java" "$HERE/LoftArtworkTest.java"
-java -cp "$OUT" org.questjellyfin.player.LoftArtworkTest
+javac -d "$OUT" "$HERE/LoftArtworkTest.java"
+java -cp "$OUT" org.questjellyfin.player.LoftArtworkTest "$HERE/../res/drawable-nodpi/loft.jpg"

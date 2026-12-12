@@ -295,6 +295,7 @@ fn run_xr(
             .z()
             .map_err(|_| "Invalid environment")?;
     let mut loft_room = None;
+    let mut loft_texture = None;
     let mut surface_started = false;
     let mut transform = ScreenTransform {
         position: Vec3::new(0.0, 0.0, -screen_distance),
@@ -370,7 +371,9 @@ fn run_xr(
                 subtitle_swapchain = xr
                     .create_ui_swapchain(1024, 256)
                     .map_err(|e| e.to_string())?;
-                let mut rgba = if loft {
+                if loft {
+                    let (w, h) = quest_jellyfin_player::environment::LOFT_SIZE;
+                    loft_texture = xr.create_ui_swapchain(w, h).map_err(|e| e.to_string())?;
                     let pixels = env
                         .call_method(activity, "environmentPixels", "()[B", &[])
                         .map_err(|_| "Cannot draw room materials")?
@@ -382,14 +385,16 @@ fn run_xr(
                         .map_err(|_| "Invalid room pixels")?;
                     env.delete_local_ref(bytes)
                         .map_err(|_| "Cannot release room pixels")?;
-                    if rgba.len() != 512 * 256 * 4 {
-                        return Err("Invalid room atlas dimensions".into());
-                    }
-                    rgba
-                } else {
-                    // Cinema and passthrough only need the handles and waiting patch.
-                    vec![0; 512 * 256 * 4]
-                };
+                    crate::cinema_atlas::upload_sized(
+                        loft_texture.as_ref().ok_or("No loft texture")?,
+                        &vulkan,
+                        &rgba,
+                        w,
+                        h,
+                    )?;
+                }
+                // The small HUD contains only the manipulation handles and waiting patch.
+                let mut rgba = vec![0; 512 * 256 * 4];
                 crate::cinema_atlas::add_handles(&mut rgba);
                 crate::cinema_atlas::upload(
                     xr.hud_swapchain().ok_or("No room swapchain")?,
@@ -914,9 +919,18 @@ fn run_xr(
             let mut overlays = Vec::new();
             let room_layers: Vec<_> = loft_room
                 .iter()
-                .flatten()
-                .map(|surface| {
-                    crate::cinema_atlas::quad(space, hud, surface.rect, surface.pose, surface.size)
+                .zip(loft_texture.as_ref())
+                .flat_map(|(surfaces, texture)| {
+                    surfaces.iter().map(move |surface| (surface, texture))
+                })
+                .map(|(surface, texture)| {
+                    crate::cinema_atlas::quad(
+                        space,
+                        texture,
+                        surface.rect,
+                        surface.pose,
+                        surface.size,
+                    )
                 })
                 .collect();
             let panel = panel_transform(&transform, controls.tools_open);
