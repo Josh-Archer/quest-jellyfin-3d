@@ -97,6 +97,8 @@ crates/quest-app/android/tests/device-smoke.sh
 
 The debug APK is written to `crates/quest-app/target/android-apk/jellyfin-3d-debug.apk`. Add `--release` to build a release-mode APK using the harness's debug signing key. Connect a Quest with developer mode and ADB enabled and add `--install` to install it. Open the app, enter your Jellyfin server URL, and authorize its Quick Connect code from a signed-in Jellyfin client.
 
+For a Horizon release, run `crates/quest-app/android/prepare-store-apk.sh` with Android Build Tools 35.0.0, `curl`, `sha256sum`, and `unzip`. It verifies the pinned Khronos Android loader and produces `crates/quest-app/target/android-apk/jellyfin-3d-store-unsigned.apk`. Sign that file with the app's release key and verify it with `apksigner verify --verbose --print-certs` before uploading. The script does not install or publish a build.
+
 The automated tests include a mock API flow for pairing, library browsing, playback preparation and session reporting. They do not replace testing an authenticated Jellyfin server or inspecting the immersive view in a headset.
 
 ## Roadmap
