@@ -38,6 +38,7 @@ pub struct DetectedStereoFormat {
 /// `FullTopAndBottom` / `HalfTopAndBottom`.
 pub fn detect_item_format(item: &BaseItem) -> DetectedStereoFormat {
     let detected = detect_format(None, item.path.as_deref(), ContainerHints::default());
+    let filename_full = item.path.as_deref().is_some_and(full_packing_from_filename);
     let explicit_multiview = item.media_streams.iter().any(|stream| {
         stream.codec.as_deref().is_some_and(is_mv_hevc_label)
             || stream.profile.as_deref().is_some_and(is_mv_hevc_label)
@@ -50,7 +51,10 @@ pub fn detect_item_format(item: &BaseItem) -> DetectedStereoFormat {
     } else {
         match item.video_3d_format.as_ref().and_then(jellyfin_stereo) {
             Some(format) => (format, DetectionSource::Jellyfin),
-            None => (detected.stereo, detected.stereo_source),
+            None => (
+                upgrade_generic_half_to_full(detected.stereo, filename_full),
+                detected.stereo_source,
+            ),
         }
     };
     let from_name = item.path.as_deref().and_then(eye_order_from_filename);
@@ -71,6 +75,37 @@ pub fn detect_item_format(item: &BaseItem) -> DetectedStereoFormat {
         projection: detected.projection,
         source,
     }
+}
+
+/// Upgrades a generic half-packing filename match to full packing when the
+/// basename spells `Full` right before the generic tag (`Full-SBS`, `Full.OU`,
+/// `Full.TAB`). xr-video 0.1.4 reads those generic tags as half packing, and
+/// only the explicit `FSBS`/`FOU`/`FTAB` spellings map to full.
+const fn upgrade_generic_half_to_full(stereo: StereoFormat, filename_full: bool) -> StereoFormat {
+    match (stereo, filename_full) {
+        (StereoFormat::HalfSideBySide, true) => StereoFormat::FullSideBySide,
+        (StereoFormat::HalfOverUnder, true) => StereoFormat::FullOverUnder,
+        (other, _) => other,
+    }
+}
+
+/// True when the basename has a `full` token directly before a generic
+/// `sbs`/`ou`/`tab` token and no explicit packing tag that already decides it.
+fn full_packing_from_filename(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let tokens: Vec<String> = stem
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    const EXPLICIT: [&str; 6] = ["hsbs", "fsbs", "hou", "htab", "fou", "ftab"];
+    if tokens.iter().any(|t| EXPLICIT.contains(&t.as_str())) {
+        return false;
+    }
+    tokens
+        .windows(2)
+        .any(|pair| pair[0] == "full" && matches!(pair[1].as_str(), "sbs" | "ou" | "tab"))
 }
 
 fn jellyfin_stereo(value: &Video3DFormat) -> Option<StereoFormat> {
@@ -204,6 +239,86 @@ mod tests {
             ..Default::default()
         }];
         assert_eq!(detect_item_format(&regular).format, StereoFormat::Mono);
+    }
+
+    #[test]
+    fn full_packing_spellings_are_full_not_half() {
+        for (path, expected, eye_order) in [
+            (
+                "/m/Movie.Full-SBS.mkv",
+                StereoFormat::FullSideBySide,
+                EyeOrder::LeftRight,
+            ),
+            (
+                "/m/Movie.Full.SBS.mkv",
+                StereoFormat::FullSideBySide,
+                EyeOrder::LeftRight,
+            ),
+            (
+                "/m/Movie.Full.OU.mkv",
+                StereoFormat::FullOverUnder,
+                EyeOrder::TopBottom,
+            ),
+            (
+                "/m/Movie.Full.TAB.mkv",
+                StereoFormat::FullOverUnder,
+                EyeOrder::TopBottom,
+            ),
+            (
+                "/m/Movie.Full.OU_BT.mkv",
+                StereoFormat::FullOverUnder,
+                EyeOrder::BottomTop,
+            ),
+            (
+                "/m/Movie.FSBS.mkv",
+                StereoFormat::FullSideBySide,
+                EyeOrder::LeftRight,
+            ),
+            (
+                "/m/Movie.FTAB.mkv",
+                StereoFormat::FullOverUnder,
+                EyeOrder::TopBottom,
+            ),
+        ] {
+            let d = detect_item_format(&item(None, path));
+            assert_eq!(d.format, expected, "{path}");
+            assert_eq!(d.eye_order, eye_order, "{path}");
+            assert_eq!(d.source, DetectionSource::Filename, "{path}");
+        }
+    }
+
+    #[test]
+    fn generic_and_explicit_half_tags_stay_half() {
+        for (path, expected) in [
+            ("/m/Movie.SBS.mkv", StereoFormat::HalfSideBySide),
+            ("/m/Movie.HSBS.mkv", StereoFormat::HalfSideBySide),
+            ("/m/Movie.Full.HSBS.mkv", StereoFormat::HalfSideBySide),
+            ("/m/Movie.OU.mkv", StereoFormat::HalfOverUnder),
+            ("/m/Movie.TAB.mkv", StereoFormat::HalfOverUnder),
+            ("/m/Movie.HTAB.mkv", StereoFormat::HalfOverUnder),
+        ] {
+            assert_eq!(
+                detect_item_format(&item(None, path)).format,
+                expected,
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn jellyfin_full_metadata_is_not_downgraded_by_filename() {
+        let d = detect_item_format(&item(
+            Some(Video3DFormat::FullSideBySide),
+            "/m/Movie.Full.TAB.mkv",
+        ));
+        assert_eq!(d.format, StereoFormat::FullSideBySide);
+        assert_eq!(d.source, DetectionSource::Jellyfin);
+        let d = detect_item_format(&item(
+            Some(Video3DFormat::HalfSideBySide),
+            "/m/Movie.Full-SBS.mkv",
+        ));
+        assert_eq!(d.format, StereoFormat::HalfSideBySide);
+        assert_eq!(d.source, DetectionSource::Jellyfin);
     }
 
     #[test]
