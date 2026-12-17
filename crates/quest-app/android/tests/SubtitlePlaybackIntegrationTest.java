@@ -36,6 +36,14 @@ public final class SubtitlePlaybackIntegrationTest {
         int firstText = SubtitleTrackSelector.preferredText(
             new String[] {"pgssub", "webvtt"}, new boolean[] {true, false});
         check(firstText == 1, "otherwise the first text stream");
+        // Every text codec the selector accepts (ass, ssa, webvtt, ...) is fetched as SubRip,
+        // because Jellyfin converts on the server and the cinema parser reads SubRip only.
+        for (String codec : new String[] {"subrip", "ass", "ssa", "webvtt", "mov_text"}) {
+            check(SrtSubtitles.isTextCodec(codec), "text codec " + codec);
+        }
+        check("/Subtitles/3/Stream.srt".equals(SrtSubtitles.streamPath(3)), "delivery path");
+        String converted = "1\n00:00:01,000 --> 00:00:02,000\nFrom ASS\n";
+        check("From ASS".equals(shown(SrtSubtitles.parse(converted), 0, 1500)), "converted ASS cue");
         System.out.println("SubtitlePlaybackIntegrationTest passed");
     }
 

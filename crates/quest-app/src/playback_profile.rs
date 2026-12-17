@@ -29,7 +29,9 @@ pub fn evaluate_direct_play(profile: &DeviceProfile, item: &BaseItem) -> DirectP
 }
 
 /// Use only the capability reported by a non-secure hardware decoder on this headset.
-/// Keep wider 8192-pixel sources on the conservative profile rather than assuming 8K60.
+///
+/// The returned profile caps HEVC at 7680 wide for every frame rate, so it must only be
+/// sent for sources that fit that tier. Use [`profile_for_source`] when the item is known.
 pub fn profile_for_decoder(hevc_8k60: bool) -> DeviceProfile {
     let mut profile = quest_device_profile();
     if hevc_8k60 {
@@ -41,6 +43,19 @@ pub fn profile_for_decoder(hevc_8k60: bool) -> DeviceProfile {
         }
     }
     profile
+}
+
+/// Picks the profile to advertise to Jellyfin for one item.
+///
+/// `jellyfin-client` profiles have no conditional (ApplyConditions) codec limits, so the
+/// 8K60 tier is only advertised when the item's video fits 7680x4320. Wider sources such as
+/// 8192x4096 VR masters keep the base 8192x4320@30 profile and still direct-play at 30fps.
+pub fn profile_for_source(hevc_8k60: bool, item: &BaseItem) -> DeviceProfile {
+    let fits_8k60_tier = item.video_stream().is_some_and(|video| {
+        video.width.is_some_and(|w| w > 0 && w <= 7680)
+            && video.height.is_some_and(|h| h > 0 && h <= 4320)
+    });
+    profile_for_decoder(hevc_8k60 && fits_8k60_tier)
 }
 
 pub fn evaluate_for_decoder(

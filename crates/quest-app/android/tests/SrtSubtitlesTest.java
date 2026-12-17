@@ -24,6 +24,14 @@ public final class SrtSubtitlesTest {
         check("".equals(SrtSubtitles.at(cues, 2600)), "gap");
         check("Line A\nLine B".equals(SrtSubtitles.at(cues, 3000)), "second");
         check("".equals(SrtSubtitles.at(cues, 120000)), "after last");
+        String vtt = "WEBVTT\n\n00:01.500 --> 00:02.000\nShort\n\n"
+            + "01:00:00.000 --> 01:00:01.000\nHour\n";
+        List<SrtSubtitles.Cue> vttCues = SrtSubtitles.parse(vtt);
+        check(vttCues.size() == 2, "vtt cue count " + vttCues.size());
+        check(vttCues.get(0).startMs == 1500 && vttCues.get(0).endMs == 2000, "hourless vtt timing");
+        check(vttCues.get(1).startMs == 3_600_000, "vtt hours");
+        check(SrtSubtitles.parse("Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hi\n").isEmpty(),
+            "raw ASS is not SubRip; it must be fetched as Stream.srt");
         check(SrtSubtitles.parse("").isEmpty(), "empty");
         check(SrtSubtitles.parse(null).isEmpty(), "null");
     }
