@@ -1859,9 +1859,9 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xr-core"
-version = "0.1.7"
+version = "0.1.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5c5c2b67835014fe8646fa0d0534ca90859211ab050916b64bdf057942ec471a"
+checksum = "6fc905586828087371c3cbdeb5e0b981928cd4c17dc715f0e46b1a4e9eb12b3a"
 dependencies = [
  "ash",
  "libc",
@@ -1890,9 +1890,9 @@ dependencies = [
 
 [[package]]
 name = "xr-video"
-version = "0.1.2"
+version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59086bb257be2152282b4e8f198293841c492a83f364da2fb65b542f88c136a0"
+checksum = "6fc28c5497e60b60ba5dcdb3c2e0805d246e94b1fffcb7c18553c757bd8347c0"
 dependencies = [
  "ash",
  "audiopus",
