@@ -54,3 +54,58 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+  android:
+    # Compiles the Android-only Rust modules (JNI bridge, OpenXR renderer, cinema atlas) and every
+    # Java activity against android.jar. The host job above cannot see either.
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'uecb-shared' }}
+    timeout-minutes: 60
+    env:
+      ANDROID_NDK_VERSION: 27.2.12479018
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          components: clippy
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install build deps
+        run: sudo apt-get update && sudo apt-get install -y cmake pkg-config unzip
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: echo "ANDROID_SDK_ROOT=$HOME/android-sdk" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/android-sdk
+          key: android-sdk-platform34-buildtools34-ndk${{ env.ANDROID_NDK_VERSION }}-v1
+      - name: Install Android SDK and NDK
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_SDK_ROOT"
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager" ]; then
+            mkdir -p "$sdk/cmdline-tools"
+            curl -fsSL -o "$RUNNER_TEMP/cmdline-tools.zip" \
+              https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
+            unzip -q "$RUNNER_TEMP/cmdline-tools.zip" -d "$sdk/cmdline-tools"
+            mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+          fi
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" --install 'platforms;android-34' 'build-tools;34.0.0' "ndk;$ANDROID_NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$sdk/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - run: cargo install --locked cargo-ndk@4.1.2
+      - name: Clippy for the Quest target
+        run: |
+          set -euo pipefail
+          # Same cmake toolchain the xr-core packaging harness uses for the OpenXR loader and Opus.
+          xr_dir="$(cargo metadata --format-version 1 --locked | python3 -c 'import json,sys,os; d=json.load(sys.stdin); print(os.path.dirname(next(p["manifest_path"] for p in d["packages"] if p["name"] == "xr-core")))')"
+          export CMAKE_POLICY_VERSION_MINIMUM=3.5
+          export CMAKE_TOOLCHAIN_FILE_aarch64_linux_android="$xr_dir/android/ndk-cmake-toolchain.cmake"
+          cargo ndk -t arm64-v8a -P 30 clippy -p quest-app --all-targets --locked -- -D warnings
+      - name: Build the debug APK (native library and Java activities)
+        run: APP_KEYSTORE="$RUNNER_TEMP/ci-debug.keystore" crates/quest-app/android/build.sh

@@ -7,8 +7,9 @@ import java.util.regex.Pattern;
 
 /** Minimal SubRip parser for external Jellyfin text subtitle streams. */
 public final class SrtSubtitles {
+    // Hours are optional so WebVTT-style MM:SS.mmm cue times also parse.
     private static final Pattern TIME = Pattern.compile(
-        "(\\d{1,2}):(\\d{2}):(\\d{2})[,.](\\d{1,3})\\s*-->\\s*(\\d{1,2}):(\\d{2}):(\\d{2})[,.](\\d{1,3})"
+        "(?:(\\d{1,2}):)?(\\d{2}):(\\d{2})[,.](\\d{1,3})\\s*-->\\s*(?:(\\d{1,2}):)?(\\d{2}):(\\d{2})[,.](\\d{1,3})"
     );
 
     public static final class Cue {
@@ -64,6 +65,15 @@ public final class SrtSubtitles {
         return "";
     }
 
+    /**
+     * Jellyfin delivery path for an external text subtitle, relative to the media source.
+     * Always asks for SubRip: Jellyfin converts ASS/SSA, WebVTT and mov_text on the server,
+     * and {@link #parse} only reads SubRip cues.
+     */
+    public static String streamPath(int index) {
+        return "/Subtitles/" + index + "/Stream.srt";
+    }
+
     /** True for codecs the immersive player can show as text (not bitmap). */
     public static boolean isTextCodec(String codec) {
         if (codec == null) return false;
@@ -74,7 +84,8 @@ public final class SrtSubtitles {
     }
 
     private static long timestamp(Matcher matcher, int group) {
-        int h = Integer.parseInt(matcher.group(group));
+        String hours = matcher.group(group);
+        int h = hours == null ? 0 : Integer.parseInt(hours);
         int m = Integer.parseInt(matcher.group(group + 1));
         int s = Integer.parseInt(matcher.group(group + 2));
         String frac = matcher.group(group + 3);

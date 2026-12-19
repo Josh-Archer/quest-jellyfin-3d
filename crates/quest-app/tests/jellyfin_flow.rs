@@ -158,7 +158,8 @@ async fn quest_decode_cap_overrides_server_direct_play_and_reports_why() {
     Mock::given(method("GET"))
         .and(path("/Users/user/Items/movie"))
         .respond_with(
-            ResponseTemplate::new(200).set_body_json(json!({"Id":"movie","Name":"Movie"})),
+            // The item DTO carries the default source's streams, as Jellyfin returns them.
+            ResponseTemplate::new(200).set_body_json(json!({"Id":"movie","Name":"Movie","MediaStreams":[{"Type":"Video","Codec":"hevc","Width":7680,"Height":4320,"RealFrameRate":60.0}]})),
         )
         .mount(&server)
         .await;
@@ -200,6 +201,53 @@ async fn quest_decode_cap_overrides_server_direct_play_and_reports_why() {
         .unwrap()
         .iter()
         .any(|c| c["Property"] == "VideoFramerate" && c["Value"] == "60"));
+
+    // An 8192x4096@30 VR master is wider than the 8K60 tier. The 8K60 decoder must still
+    // advertise the base 8192-wide HEVC limit so Jellyfin offers direct play.
+    let wide_stream =
+        json!([{"Type":"Video","Codec":"hevc","Width":8192,"Height":4096,"RealFrameRate":30.0}]);
+    Mock::given(method("GET"))
+        .and(path("/Users/user/Items/wide"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"Id":"wide","Name":"Wide","MediaStreams":wide_stream})),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/Items/wide/PlaybackInfo"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"MediaSources":[{"Id":"wide-source","SupportsDirectPlay":true,"SupportsTranscoding":true,"TranscodingUrl":"/Videos/wide/master.m3u8","MediaStreams":wide_stream}]})))
+        .mount(&server)
+        .await;
+    let wide = run(json!({"action":"prepare","server":server.uri(),"device":"quest","store":file.to_str().unwrap(),"item":"wide","hardware_hevc_8k60":true,"allow_transcoding":false})).await.unwrap();
+    assert_eq!(wide["method"], "DirectPlay");
+    assert_eq!(wide["width"], 8192);
+    let requests = server.received_requests().await.unwrap();
+    let sent = requests
+        .iter()
+        .rev()
+        .find(|r| r.url.path() == "/Items/wide/PlaybackInfo")
+        .unwrap()
+        .body_json::<Value>()
+        .unwrap();
+    let conditions = sent["DeviceProfile"]["CodecProfiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["Codec"] == "hevc")
+        .unwrap()["Conditions"]
+        .clone();
+    let limit = |property: &str| {
+        conditions
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["Property"] == property)
+            .unwrap()["Value"]
+            .clone()
+    };
+    assert_eq!(limit("Width"), "8192");
+    assert_eq!(limit("VideoFramerate"), "30");
     std::fs::remove_dir_all(dir).unwrap();
 }
 

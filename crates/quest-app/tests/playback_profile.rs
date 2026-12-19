@@ -107,3 +107,45 @@ fn measured_hardware_tier_preserves_8k60_hevc_without_widening_other_caps() {
         ));
     }
 }
+
+fn hevc_limit(profile: &DeviceProfile, property: &str) -> String {
+    profile
+        .codec_profiles
+        .iter()
+        .find(|codec| codec.codec == "hevc")
+        .and_then(|codec| codec.conditions.iter().find(|c| c.property == property))
+        .map(|c| c.value.clone())
+        .unwrap()
+}
+
+#[test]
+fn wide_8192_sources_keep_the_base_hevc_profile_on_an_8k60_decoder() {
+    use quest_app::playback_profile::{evaluate_for_decoder, profile_for_source};
+    // 8192x4096@30 is the common VR180/VR360 master size. The 8K60 tier caps width at
+    // 7680, so advertising it would make Jellyfin transcode a source the decoder plays.
+    let wide = item("hevc", 8192, 4096, 30.0);
+    let advertised = profile_for_source(true, &wide);
+    assert_eq!(advertised, quest_device_profile());
+    assert_eq!(hevc_limit(&advertised, "Width"), "8192");
+    assert_eq!(hevc_limit(&advertised, "VideoFramerate"), "30");
+    assert_eq!(
+        evaluate_for_decoder(&advertised, &wide, true),
+        DirectPlayDecision::DirectPlay
+    );
+
+    // Sources inside 7680x4320 still get the measured 60fps tier.
+    let uhd8k60 = item("hevc", 7680, 4320, 60.0);
+    let advertised = profile_for_source(true, &uhd8k60);
+    assert_eq!(hevc_limit(&advertised, "Width"), "7680");
+    assert_eq!(hevc_limit(&advertised, "VideoFramerate"), "60");
+    assert_eq!(
+        evaluate_for_decoder(&advertised, &uhd8k60, true),
+        DirectPlayDecision::DirectPlay
+    );
+
+    // Without the measured decoder, or without known dimensions, stay on the base profile.
+    assert_eq!(profile_for_source(false, &uhd8k60), quest_device_profile());
+    let unknown: jellyfin_client::BaseItem =
+        serde_json::from_value(json!({"Id": "x", "Name": "x"})).unwrap();
+    assert_eq!(profile_for_source(true, &unknown), quest_device_profile());
+}

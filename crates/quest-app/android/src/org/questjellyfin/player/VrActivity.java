@@ -492,14 +492,13 @@ public class VrActivity extends Activity {
     private void loadExternalSubtitle(org.json.JSONObject pick, boolean userRequested) {
         final int index = pick.optInt("index", -1);
         final String language = pick.optString("language", "");
-        final String codec = pick.optString("codec", "subrip");
         final String authorization;
         try { authorization = data.getString("authorization"); } catch (Exception e) { return; }
         final String sourceId = data.optString("source", "");
         if (userRequested) subtitleLabel = "Subs…";
         subtitleFetch.execute(() -> {
             try {
-                String body = fetchSubtitleStream(index, sourceId, codec, authorization);
+                String body = fetchSubtitleStream(index, sourceId, authorization);
                 java.util.List<SrtSubtitles.Cue> cues = SrtSubtitles.parse(body);
                 ui.post(() -> {
                     if (!resumed || selectedSubtitle >= 0) return;
@@ -521,15 +520,11 @@ public class VrActivity extends Activity {
             }
         });
     }
-    private String fetchSubtitleStream(int index, String sourceId, String codec, String authorization) throws Exception {
+    private String fetchSubtitleStream(int index, String sourceId, String authorization) throws Exception {
         if (index < 0 || server == null || item == null) throw new IllegalArgumentException("subtitle");
-        String extension = "srt";
-        String lower = codec == null ? "" : codec.toLowerCase(java.util.Locale.ROOT);
-        if (lower.contains("vtt") || lower.equals("webvtt")) extension = "vtt";
-        else if (lower.equals("ass") || lower.equals("ssa")) extension = "ass";
         String base = server.endsWith("/") ? server.substring(0, server.length() - 1) : server;
         String path = base + "/Videos/" + Uri.encode(item) + "/" + Uri.encode(sourceId)
-            + "/Subtitles/" + index + "/Stream." + extension;
+            + SrtSubtitles.streamPath(index);
         java.net.HttpURLConnection connection = (java.net.HttpURLConnection) new java.net.URL(path).openConnection();
         try {
             connection.setConnectTimeout(8000);
