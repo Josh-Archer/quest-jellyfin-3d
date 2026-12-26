@@ -11,7 +11,7 @@ description = "Stereo video rendering and playback engine for quest-jellyfin-3d 
 jellyfin-client.workspace = true
 xr-core.workspace = true
 xr-video.workspace = true
-openxr = { version = "0.22", default-features = true }
+openxr = { version = "0.23", default-features = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

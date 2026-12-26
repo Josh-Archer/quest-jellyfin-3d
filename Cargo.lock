@@ -606,9 +606,9 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "jellyfin-client"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0bf30d3af8931bcb664744134f0e19badab56e1a12461800f7efab5cb65d5ba0"
+checksum = "b9bcf194b4320c9c15e8571ce1601bbf0044472c8e8d4b9a026e2ba5b81ffeaf"
 dependencies = [
  "parking_lot 0.13.0",
  "reqwest",
@@ -835,9 +835,9 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openxr"
-version = "0.22.0"
+version = "0.23.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53770c8f7d3f185bcb577b78f2ed8e33bbf7cdf5cd57fb68b5ec0b4117b79de6"
+checksum = "6d347129f9c426eeb745e54f508bc8095fcc5592e2740485cae883f94129e247"
 dependencies = [
  "libc",
  "libloading 0.9.0",
@@ -846,9 +846,9 @@ dependencies = [
 
 [[package]]
 name = "openxr-sys"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "febb5d50cee7b964b69d5b7a810ed9620fc64f41382ffefe05434754c7a48877"
+checksum = "4a14ca57ec44ce3b701d9a02f64ab0179ba53dfb30365df236a03377366037fb"
 dependencies = [
  "cmake",
  "libc",
@@ -1859,9 +1859,9 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xr-core"
-version = "0.1.9"
+version = "0.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6fc905586828087371c3cbdeb5e0b981928cd4c17dc715f0e46b1a4e9eb12b3a"
+checksum = "3b9e145ff8f8717cd49950c5c4a72c1f484d81282be0a672785e15a753a4ac9a"
 dependencies = [
  "ash",
  "libc",
@@ -1879,9 +1879,9 @@ dependencies = [
 
 [[package]]
 name = "xr-spatial"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7686958d2924285a9141b00df5d8a07a71b19d733850cfd7193f1355961a57b"
+checksum = "cdf5c3b49697f3268fb95b81260d5ea64ff9cc465c0ddb5439422b15bbc7d129"
 dependencies = [
  "openxr",
  "serde",
@@ -1890,9 +1890,9 @@ dependencies = [
 
 [[package]]
 name = "xr-video"
-version = "0.1.4"
+version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6fc28c5497e60b60ba5dcdb3c2e0805d246e94b1fffcb7c18553c757bd8347c0"
+checksum = "18548b60491d0e052d4012a411b77b4ac4651e507c5792d2da6ad8d2a2412edd"
 dependencies = [
  "ash",
  "audiopus",
