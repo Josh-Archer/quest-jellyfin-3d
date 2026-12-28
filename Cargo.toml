@@ -25,6 +25,6 @@ tracing = "0.1"
 url = { version = "2.5", features = ["serde"] }
 wiremock = "0.6"
 # Published from https://github.com/Josh-Archer/questkit.
-xr-core = "0.1.9"
-xr-video = "0.1.4"
+xr-core = "0.1.10"
+xr-video = "0.1.5"
 jellyfin-client = "0.2"

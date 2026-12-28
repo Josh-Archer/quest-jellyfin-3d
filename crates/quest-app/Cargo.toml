@@ -24,7 +24,7 @@ ndk-sys = "0.6"
 ash = "0.38"
 xr-core.workspace = true
 xr-video.workspace = true
-openxr = { version = "0.22", default-features = false }
+openxr = { version = "0.23", default-features = false }
 
 [dev-dependencies]
 wiremock.workspace = true
